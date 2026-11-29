@@ -2,29 +2,40 @@
 
 namespace App\Services;
 
+use App\Http\Resources\UserResource;
+use App\Models\AuthSession;
+use App\Models\RefreshToken;
 use App\Models\User;
-use App\Support\UserResource;
+use App\Support\Jwt\IssuedAccessToken;
+use App\Support\Jwt\JwtIssuer;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthService
 {
-    public function __construct(private JwtService $jwt) {}
-    // A REAL bcrypt hash, generated once per process. Hash::check against a
-    // fake string throws ("does not use the Bcrypt algorithm") — which would
-    // turn the unknown-email path into a 500, leaking account existence via
-    // status code AND breaking the identical-timing rule. ADR-013 v2.
     private static ?string $dummyHash = null;
+
+    public function __construct(private JwtIssuer $jwt) {}
 
     private static function dummyHash(): string
     {
         return self::$dummyHash ??= Hash::make(Str::random(32));
     }
 
+    /**
+     * @param  array{email: string, password: string}  $data
+     */
     public function register(array $data): User
     {
-        return User::create($data);
+        return DB::transaction(function () use ($data): User {
+            $user = User::create($data);
+            $user->assignRole('customer');
+
+            return $user->fresh(['roles.permissions', 'permissions']);
+        });
     }
 
     public function attemptLogin(string $email, string $password): ?User
@@ -42,103 +53,209 @@ class AuthService
         return $user;
     }
 
-    public function issueTokenPair(User $user, string $deviceName): array
-    {
-        // Access = stateless JWT (gateway verifies locally). Refresh = opaque
-        // Sanctum row (revocable). Rotation still replaces both each refresh.
-        $access = $this->jwt->issue($user, $deviceName);
+    /**
+     * @return array<string, mixed>
+     */
+    public function issueTokenPair(
+        User $user,
+        ?string $deviceName = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): array {
+        return DB::transaction(function () use ($user, $deviceName, $ipAddress, $userAgent): array {
+            $session = $user->authSessions()->create([
+                'device_name' => $this->normalizeDeviceName($deviceName),
+                'ip_address' => $ipAddress,
+                'user_agent' => $this->truncate($userAgent, 255),
+                'last_used_at' => now(),
+            ]);
 
-        $refreshExpiry = now()->addMinutes((int) config('sanctum.refresh_token_expiration', 43200));
-        $refresh = $user->createToken($deviceName.':refresh', ['refresh'], $refreshExpiry);
+            $refresh = $this->createRefreshToken($session);
+            $access = $this->jwt->issue($user, (string) $session->id, $session->device_name);
 
-        return [
-            'access_token' => $access['token'],
-            'refresh_token' => $refresh->plainTextToken,
-            'token_type' => 'Bearer',
-            'access_token_expires_at' => $access['expires_at'],
-            'refresh_token_expires_at' => $refreshExpiry->toIso8601String(),
-        ];
+            return $this->tokenPayload($access, $refresh, $session);
+        });
     }
 
-    public function refresh(string $refreshToken): array
+    /**
+     * @return array<string, mixed>
+     */
+    public function refresh(string $presentedToken, ?string $ipAddress = null, ?string $userAgent = null): array
     {
-        $parts = explode('|', $refreshToken, 2);
-        if (count($parts) !== 2) {
+        if ($presentedToken === '') {
             abort(401, 'invalid refresh token');
         }
 
-        [$id, $plain] = $parts;
+        $payload = DB::transaction(function () use ($presentedToken, $ipAddress, $userAgent): ?array {
+            $token = RefreshToken::query()
+                ->where('token_hash', hash('sha256', $presentedToken))
+                ->lockForUpdate()
+                ->first();
 
-        /** @var PersonalAccessToken|null $tokenModel */
-        $tokenModel = PersonalAccessToken::find((int) $id);
+            if ($token === null) {
+                return null;
+            }
 
-        if (
-            ! $tokenModel
-            || ! hash_equals($tokenModel->token, hash('sha256', $plain))
-            || ! $tokenModel->can('refresh')
-            || ($tokenModel->expires_at && $tokenModel->expires_at->isPast())
-        ) {
+            $session = $token->authSession()->lockForUpdate()->first();
+
+            if ($session === null || $session->isRevoked()) {
+                return null;
+            }
+
+            if ($token->isExpired() || $session->refresh_expires_at?->isPast() || $token->isUsed()) {
+                $session->revoke();
+
+                return null;
+            }
+
+            $user = $session->user;
+
+            if ($user === null) {
+                $session->revoke();
+
+                return null;
+            }
+
+            $token->forceFill(['used_at' => now()])->save();
+
+            $refresh = $this->createRefreshToken($session);
+            $token->forceFill(['replaced_by_id' => $refresh['model']->id])->save();
+
+            $session->forceFill([
+                'last_used_at' => now(),
+                'ip_address' => $ipAddress,
+                'user_agent' => $this->truncate($userAgent, 255),
+            ])->save();
+
+            $access = $this->jwt->issue($user, (string) $session->id, $session->device_name);
+
+            return $this->tokenPayload($access, $refresh, $session) + [
+                'user' => UserResource::make($user),
+            ];
+        });
+
+        if ($payload === null) {
             abort(401, 'invalid refresh token');
         }
 
-        /** @var User $user */
-        $user = $tokenModel->tokenable;
-        $deviceName = str_replace(':refresh', '', $tokenModel->name);
-
-        // Revoke only this device session; other devices stay alive.
-        $user->tokens()
-            ->whereIn('name', [$deviceName, $deviceName.':refresh'])
-            ->delete();
-
-        $tokens = $this->issueTokenPair($user, $deviceName);
-        $tokens['user'] = UserResource::make($user);
-
-        return $tokens;
+        return $payload;
     }
 
-    // Only the refresh row is revoked. The access JWT stays valid until its
-    // exp (<= TTL) — the accepted no-denylist window. logout-all and password
-    // change revoke every refresh row, so the attacker cannot rotate further.
-    public function logout(User $user, ?string $deviceName): void
+    public function logout(User $user, ?string $sessionId): void
     {
-        if ($deviceName) {
-            $user->tokens()->where('name', $deviceName.':refresh')->delete();
+        if ($sessionId === null || ! ctype_digit($sessionId)) {
+            return;
         }
+
+        $user->authSessions()
+            ->whereNull('revoked_at')
+            ->whereKey((int) $sessionId)
+            ->update(['revoked_at' => now()]);
     }
 
     public function logoutAll(User $user): void
     {
-        $user->tokens()->delete();
+        $user->authSessions()
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => now()]);
     }
 
-    public function changePassword(User $user, ?string $deviceName, string $currentPassword, string $newPassword): bool
+    public function changePassword(User $user, ?string $sessionId, string $currentPassword, string $newPassword): bool
     {
         if (! Hash::check($currentPassword, $user->password)) {
             return false;
         }
 
-        $user->update(['password' => $newPassword]);
+        DB::transaction(function () use ($user, $sessionId, $newPassword): void {
+            $user->update(['password' => $newPassword]);
 
-        // Keep the caller's refresh row, revoke every other device.
-        $query = $user->tokens();
-        if ($deviceName) {
-            $query->where('name', '!=', $deviceName.':refresh');
-        }
-        $query->delete();
+            $query = $user->authSessions()->whereNull('revoked_at');
+
+            if ($sessionId !== null && ctype_digit($sessionId)) {
+                $query->whereKeyNot((int) $sessionId);
+            }
+
+            $query->update(['revoked_at' => now()]);
+        });
 
         return true;
     }
 
-    // Devices are refresh rows now (access JWTs live client-side only).
-    // Deleting a device kills its refresh row; its access JWT lingers <= TTL.
+    /** @return Collection<int, AuthSession> */
+    public function tokenSessions(User $user): Collection
+    {
+        return $user->authSessions()
+            ->whereNull('revoked_at')
+            ->orderByDesc('created_at')
+            ->get();
+    }
+
     public function revokeToken(User $user, int $id): bool
     {
-        $token = $user->tokens()->find($id);
+        $session = $user->authSessions()
+            ->whereNull('revoked_at')
+            ->find($id);
 
-        if (! $token || ! str_ends_with((string) $token->name, ':refresh')) {
+        if ($session === null) {
             return false;
         }
 
-        return (bool) $token->delete();
+        $session->revoke();
+
+        return true;
+    }
+
+    /**
+     * @return array{plain: string, model: RefreshToken, expires_at: Carbon}
+     */
+    private function createRefreshToken(AuthSession $session): array
+    {
+        $plain = Str::random(64);
+        $expiresAt = now()->addMinutes((int) config('jwt.refresh_ttl_minutes', 43200));
+
+        $token = $session->refreshTokens()->create([
+            'token_hash' => hash('sha256', $plain),
+            'expires_at' => $expiresAt,
+        ]);
+
+        $session->forceFill(['refresh_expires_at' => $expiresAt])->save();
+
+        return [
+            'plain' => $plain,
+            'model' => $token,
+            'expires_at' => $expiresAt,
+        ];
+    }
+
+    /**
+     * @param  array{plain: string, model: RefreshToken, expires_at: Carbon}  $refresh
+     * @return array<string, mixed>
+     */
+    private function tokenPayload(IssuedAccessToken $access, array $refresh, AuthSession $session): array
+    {
+        return [
+            'access_token' => $access->token,
+            'refresh_token' => $refresh['plain'],
+            'token_type' => 'Bearer',
+            'access_token_expires_at' => $access->expiresAt->format(DATE_ATOM),
+            'refresh_token_expires_at' => $refresh['expires_at']->toIso8601String(),
+            'session_id' => $session->id,
+        ];
+    }
+
+    private function normalizeDeviceName(?string $deviceName): string
+    {
+        $deviceName = trim((string) $deviceName);
+
+        return $deviceName === '' ? 'api' : mb_substr($deviceName, 0, 64);
+    }
+
+    private function truncate(?string $value, int $length): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return mb_substr($value, 0, $length);
     }
 }

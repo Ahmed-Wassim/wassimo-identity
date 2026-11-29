@@ -5,12 +5,18 @@ namespace App\Services;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 class UserService
 {
+    /**
+     * @return LengthAwarePaginator<int, User>
+     */
     public function search(?string $q, ?string $role, int $perPage = 20): LengthAwarePaginator
     {
-        $query = User::with(['roles', 'permissions']);
+        $query = User::with(['roles.permissions', 'permissions']);
 
         if ($q) {
             $query->where('email', 'like', '%'.$q.'%');
@@ -25,58 +31,76 @@ class UserService
 
     public function find(int $id): User
     {
-        return User::with(['roles', 'permissions'])->findOrFail($id);
+        return User::with(['roles.permissions', 'permissions'])->findOrFail($id);
     }
 
+    /**
+     * @param  array{email: string, password: string, roles?: list<string>}  $data
+     */
     public function create(array $data): User
     {
-        $user = User::create([
-            'email' => $data['email'],
-            'password' => $data['password'],
-        ]);
+        return DB::transaction(function () use ($data): User {
+            $user = User::create([
+                'email' => $data['email'],
+                'password' => $data['password'],
+            ]);
 
-        if (! empty($data['roles'])) {
-            $user->syncRoles($data['roles']);
-        }
+            $user->syncRoles($data['roles'] ?? ['customer']);
 
-        return $user;
+            return $user->fresh(['roles.permissions', 'permissions']);
+        });
     }
 
     public function delete(int $id): void
     {
-        $user = User::findOrFail($id);
-        $user->tokens()->delete();
-        $user->delete();
+        DB::transaction(function () use ($id): void {
+            $user = User::findOrFail($id);
+            $user->syncRoles([]);
+            $user->syncPermissions([]);
+            $user->authSessions()->delete();
+            $user->delete();
+        });
     }
 
+    /**
+     * @param  list<string>  $roles
+     */
     public function syncRoles(int $id, array $roles): User
     {
-        $user = User::findOrFail($id);
-        $user->syncRoles($roles);
+        return DB::transaction(function () use ($id, $roles): User {
+            $user = User::findOrFail($id);
+            $user->syncRoles($roles);
 
-        return $user->fresh(['roles', 'permissions']);
+            return $user->fresh(['roles.permissions', 'permissions']);
+        });
     }
 
+    /**
+     * @param  list<string>  $permissions
+     */
     public function syncPermissions(int $id, array $permissions): User
     {
-        $user = User::findOrFail($id);
-        $user->syncPermissions($permissions);
+        return DB::transaction(function () use ($id, $permissions): User {
+            $user = User::findOrFail($id);
+            $user->syncPermissions($permissions);
 
-        return $user->fresh(['roles', 'permissions']);
+            return $user->fresh(['roles.permissions', 'permissions']);
+        });
     }
 
+    /**
+     * @return Collection<int, Role>
+     */
     public function listRoles(): Collection
     {
-        return \Spatie\Permission\Models\Role::where('guard_name', 'api')
-            ->with('permissions')
-            ->orderBy('name')
-            ->get();
+        return Role::where('guard_name', 'api')->with('permissions')->orderBy('name')->get();
     }
 
+    /**
+     * @return Collection<int, Permission>
+     */
     public function listPermissions(): Collection
     {
-        return \Spatie\Permission\Models\Permission::where('guard_name', 'api')
-            ->orderBy('name')
-            ->get();
+        return Permission::where('guard_name', 'api')->orderBy('name')->get();
     }
 }
