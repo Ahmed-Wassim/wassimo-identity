@@ -2,10 +2,21 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
+use App\Actions\Auth\ChangePasswordAction;
+use App\Actions\Auth\LoginUserAction;
+use App\Actions\Auth\LogoutAction;
+use App\Actions\Auth\LogoutAllAction;
+use App\Actions\Auth\RefreshSessionAction;
+use App\Actions\Auth\RegisterUserAction;
+use App\Actions\Auth\RevokeAuthSessionAction;
+use App\Http\Requests\Auth\ChangePasswordRequest;
+use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\RefreshRequest;
+use App\Http\Requests\Auth\RegisterRequest;
+use App\Http\Resources\AuthSessionResource;
+use App\Http\Resources\UserResource;
 use App\Services\AuthService;
-use App\Support\UserResource;
-use Illuminate\Database\QueryException;
+use App\Support\Jwt\AccessTokenClaims;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -13,62 +24,44 @@ class AuthController extends Controller
 {
     public function __construct(private AuthService $auth) {}
 
-    public function register(Request $request): JsonResponse
+    public function register(RegisterRequest $request, RegisterUserAction $action): JsonResponse
     {
-        // No `unique` rule here on purpose: it fails as 422, but the contract
-        // (ADR-013 v2) says duplicate registration is 409.
-        $data = $request->validate([
-            'email' => ['required', 'email', 'max:191'],
-            'password' => ['required', 'string', 'min:8', 'max:72'],
-        ]);
+        $result = $action->handle($request->validated());
 
-        if (User::where('email', $data['email'])->exists()) {
-            return response()->json(['error' => 'email already registered'], 409);
+        if ($result instanceof JsonResponse) {
+            return $result;
         }
 
-        try {
-            $user = $this->auth->register($data);
-        } catch (QueryException $e) {
-            // Lost a race with another registration — same answer, no leak.
-            if ((string) $e->getCode() === '23000') {
-                return response()->json(['error' => 'email already registered'], 409);
-            }
-            throw $e;
-        }
-
-        return response()->json(['user' => UserResource::make($user)], 201);
+        return response()->json(['user' => UserResource::make($result)], 201);
     }
 
-    public function login(Request $request): JsonResponse
+    public function login(LoginRequest $request, LoginUserAction $action): JsonResponse
     {
-        $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string', 'max:72'],
-            'device_name' => ['nullable', 'string', 'max:64'],
-        ]);
+        $data = $request->validated();
+        $result = $action->handle(
+            $data['email'],
+            $data['password'],
+            $data['device_name'] ?? 'api',
+            $request->ip(),
+            $request->userAgent(),
+        );
 
-        $user = $this->auth->attemptLogin($request->email, $request->password);
-
-        if (! $user) {
-            return response()->json(['error' => 'invalid credentials'], 401);
+        if ($result instanceof JsonResponse) {
+            return $result;
         }
 
-        $tokens = $this->auth->issueTokenPair($user, $request->input('device_name', 'api'));
+        $result['user'] = UserResource::make($result['user']);
 
-        return response()->json(array_merge($tokens, [
-            'user' => UserResource::make($user),
-        ]));
+        return response()->json($result);
     }
 
-    public function refresh(Request $request): JsonResponse
+    public function refresh(RefreshRequest $request, RefreshSessionAction $action): JsonResponse
     {
-        $request->validate([
-            'refresh_token' => ['required', 'string'],
-        ]);
-
-        $tokens = $this->auth->refresh($request->input('refresh_token'));
-
-        return response()->json($tokens);
+        return response()->json($action->handle(
+            $request->validated('refresh_token'),
+            $request->ip(),
+            $request->userAgent(),
+        ));
     }
 
     public function me(Request $request): JsonResponse
@@ -76,73 +69,61 @@ class AuthController extends Controller
         return response()->json(['user' => UserResource::make($request->user())]);
     }
 
-    public function logout(Request $request): JsonResponse
+    public function logout(Request $request, LogoutAction $action): JsonResponse
     {
-        $this->auth->logout($request->user(), $this->device($request));
+        $action->handle($request->user(), $this->claims($request)?->sessionId);
 
         return response()->json(null, 204);
     }
 
-    public function logoutAll(Request $request): JsonResponse
+    public function logoutAll(Request $request, LogoutAllAction $action): JsonResponse
     {
-        $this->auth->logoutAll($request->user());
+        $action->handle($request->user());
 
         return response()->json(null, 204);
     }
 
     public function tokens(Request $request): JsonResponse
     {
-        $currentDevice = $this->device($request);
+        $sessionId = $this->claims($request)?->sessionId;
+        $sessions = $this->auth->tokenSessions($request->user());
+        $sessions->each(function ($session) use ($sessionId): void {
+            $session->setAttribute('is_current', $sessionId !== null && (string) $session->id === $sessionId);
+        });
 
-        // Refresh rows only — access JWTs live client-side and are not listed.
-        $tokens = $request->user()->tokens()
-            ->where('name', 'like', '%:refresh')
-            ->orderByDesc('created_at')
-            ->get()
-            ->map(fn ($t) => [
-                'id' => $t->id,
-                'name' => str_replace(':refresh', '', $t->name),
-                'last_used_at' => $t->last_used_at?->toIso8601String(),
-                'expires_at' => $t->expires_at?->toIso8601String(),
-                'created_at' => $t->created_at->toIso8601String(),
-                'current' => str_replace(':refresh', '', $t->name) === $currentDevice,
-            ]);
-
-        return response()->json(['tokens' => $tokens]);
+        return response()->json(['tokens' => AuthSessionResource::collection($sessions)]);
     }
 
-    public function deleteToken(Request $request, int $id): JsonResponse
+    public function deleteToken(Request $request, int $id, RevokeAuthSessionAction $action): JsonResponse
     {
-        if (! $this->auth->revokeToken($request->user(), $id)) {
-            return response()->json(['error' => 'forbidden'], 403);
+        $result = $action->handle($request->user(), $id);
+
+        if ($result instanceof JsonResponse) {
+            return $result;
         }
 
         return response()->json(null, 204);
     }
 
-    public function changePassword(Request $request): JsonResponse
+    public function changePassword(ChangePasswordRequest $request, ChangePasswordAction $action): JsonResponse
     {
-        $request->validate([
-            'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:8', 'max:72'],
-        ]);
-
-        $ok = $this->auth->changePassword(
+        $data = $request->validated();
+        $result = $action->handle(
             $request->user(),
-            $this->device($request),
-            $request->current_password,
-            $request->password,
+            $this->claims($request)?->sessionId,
+            $data['current_password'],
+            $data['password'],
         );
 
-        if (! $ok) {
-            return response()->json(['error' => 'current password is incorrect'], 422);
+        if ($result instanceof JsonResponse) {
+            return $result;
         }
 
         return response()->json(null, 204);
     }
 
-    private function device(Request $request): ?string
+    private function claims(Request $request): ?AccessTokenClaims
     {
-        return $request->attributes->get('jwt_claims')['device'] ?? null;
+        return $request->attributes->get('jwt_claims');
     }
 }
