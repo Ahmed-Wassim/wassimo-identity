@@ -17,6 +17,7 @@ class GenerateJwtKeys extends Command
             $this->line('  openssl genpkey -algorithm ed25519 -out private.pem');
             $this->line('  openssl pkey -in private.pem -pubout -out public.pem');
             $this->line('Then base64url-encode the DER bytes of each file into the key files below.');
+
             return self::FAILURE;
         }
 
@@ -26,6 +27,7 @@ class GenerateJwtKeys extends Command
 
         if (! $this->option('force') && (is_file($privatePath) || is_file($publicPath))) {
             $this->error('Keys already exist. Re-run with --force to rotate (invalidates all live access JWTs).');
+
             return self::FAILURE;
         }
 
@@ -37,8 +39,8 @@ class GenerateJwtKeys extends Command
         $secret = sodium_crypto_sign_secretkey($keypair); // 64 bytes: seed + public
         $public = sodium_crypto_sign_publickey($keypair); // 32 bytes
 
-        // firebase/php-jwt EdDSA takes the last non-empty line and base64url-decodes
-        // it, so raw bytes in that encoding are the whole file format. No PEM
+        // lcobucci/jwt receives the decoded raw bytes; keeping the file itself
+        // as base64url makes copy/paste and length checks unambiguous. No PEM
         // armor: armor invites alg-confusion-style parsing bugs, raw bytes do not.
         file_put_contents($privatePath, rtrim(sodium_bin2base64($secret, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING)).PHP_EOL);
         file_put_contents($publicPath, rtrim(sodium_bin2base64($public, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING)).PHP_EOL);
