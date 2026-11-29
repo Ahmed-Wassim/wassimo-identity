@@ -22,6 +22,9 @@ services:
       - DB_PORT=3306
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      # Dev exposes 9075 directly; on the shared Docker network only the
+      # gateway calls identity, so trusting its X-Forwarded-For is safe.
+      - TRUSTED_PROXIES=*
     depends_on:
       mysql:
         condition: service_healthy
@@ -44,6 +47,7 @@ services:
       - DB_PORT=3306
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - TRUSTED_PROXIES=*
     depends_on:
       mysql:
         condition: service_healthy
