@@ -2,33 +2,33 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\UserService;
-use App\Support\UserResource;
-use Illuminate\Database\QueryException;
+use App\Actions\User\CreateUserAction;
+use App\Actions\User\DeleteUserAction;
+use App\Actions\User\ListPermissionsAction;
+use App\Actions\User\ListRolesAction;
+use App\Actions\User\ListUsersAction;
+use App\Actions\User\ShowUserAction;
+use App\Actions\User\SyncUserPermissionsAction;
+use App\Actions\User\SyncUserRolesAction;
+use App\Http\Requests\User\ListUsersRequest;
+use App\Http\Requests\User\StoreUserRequest;
+use App\Http\Requests\User\SyncPermissionsRequest;
+use App\Http\Requests\User\SyncRolesRequest;
+use App\Http\Resources\UserResource;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class UserController extends Controller
 {
-    public function __construct(private UserService $users) {}
-
-    public function index(Request $request): JsonResponse
+    public function index(ListUsersRequest $request, ListUsersAction $action): JsonResponse
     {
-        $request->validate([
-            'q' => ['nullable', 'string', 'max:100'],
-            'role' => ['nullable', 'string', 'max:64'],
-            'page' => ['nullable', 'integer', 'min:1'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
-        ]);
+        $this->authorize('viewAny', User::class);
 
-        $paginated = $this->users->search(
-            $request->input('q'),
-            $request->input('role'),
-            (int) $request->input('per_page', 20),
-        );
+        $data = $request->validated();
+        $paginated = $action->handle($data['q'] ?? null, $data['role'] ?? null, (int) ($data['per_page'] ?? 20));
 
         return response()->json([
-            'users' => collect($paginated->items())->map(fn ($u) => UserResource::make($u)),
+            'users' => UserResource::collection(collect($paginated->items())),
             'meta' => [
                 'current_page' => $paginated->currentPage(),
                 'per_page' => $paginated->perPage(),
@@ -38,67 +38,71 @@ class UserController extends Controller
         ]);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(int $id, ShowUserAction $action): JsonResponse
     {
-        return response()->json(['user' => UserResource::make($this->users->find($id))]);
+        $user = $action->handle($id);
+        $this->authorize('view', $user);
+
+        return response()->json(['user' => UserResource::make($user)]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreUserRequest $request, CreateUserAction $action): JsonResponse
     {
-        // Same 409 rule as AuthController@register: `unique` fails as 422.
-        $data = $request->validate([
-            'email' => ['required', 'email', 'max:191'],
-            'password' => ['required', 'string', 'min:8', 'max:72'],
-            'roles' => ['nullable', 'array'],
-            'roles.*' => ['string', 'exists:roles,name'],
-        ]);
+        $this->authorize('create', User::class);
 
-        if (\App\Models\User::where('email', $data['email'])->exists()) {
-            return response()->json(['error' => 'email already registered'], 409);
+        $data = $request->validated();
+
+        if (in_array('admin', $data['roles'] ?? [], true)) {
+            $this->authorize('assignAdminRole', User::class);
         }
 
-        try {
-            $user = $this->users->create($data);
-        } catch (QueryException $e) {
-            if ((string) $e->getCode() === '23000') {
-                return response()->json(['error' => 'email already registered'], 409);
-            }
-            throw $e;
+        $result = $action->handle($data);
+
+        if ($result instanceof JsonResponse) {
+            return $result;
         }
 
-        return response()->json(['user' => UserResource::make($user)], 201);
+        return response()->json(['user' => UserResource::make($result)], 201);
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(int $id, ShowUserAction $show, DeleteUserAction $action): JsonResponse
     {
-        $this->users->delete($id);
+        $user = $show->handle($id);
+        $this->authorize('delete', $user);
+        $action->handle($id);
 
         return response()->json(null, 204);
     }
 
-    public function syncRoles(Request $request, int $id): JsonResponse
+    public function syncRoles(SyncRolesRequest $request, int $id, ShowUserAction $show, SyncUserRolesAction $action): JsonResponse
     {
-        $request->validate([
-            'roles' => ['required', 'array'],
-            'roles.*' => ['string', 'exists:roles,name'],
-        ]);
+        $user = $show->handle($id);
+        $this->authorize('assignRoles', $user);
 
-        return response()->json(['user' => UserResource::make($this->users->syncRoles($id, $request->roles))]);
+        $roles = $request->validated('roles');
+
+        if (in_array('admin', $roles, true) || $user->hasRole('admin')) {
+            $this->authorize('assignAdminRole', User::class);
+        }
+
+        return response()->json(['user' => UserResource::make($action->handle($id, $roles))]);
     }
 
-    public function syncPermissions(Request $request, int $id): JsonResponse
+    public function syncPermissions(SyncPermissionsRequest $request, int $id, ShowUserAction $show, SyncUserPermissionsAction $action): JsonResponse
     {
-        $request->validate([
-            'permissions' => ['required', 'array'],
-            'permissions.*' => ['string', 'exists:permissions,name'],
-        ]);
+        $user = $show->handle($id);
+        $this->authorize('assignPermissions', $user);
 
-        return response()->json(['user' => UserResource::make($this->users->syncPermissions($id, $request->permissions))]);
+        return response()->json(['user' => UserResource::make(
+            $action->handle($id, $request->validated('permissions')),
+        )]);
     }
 
-    public function roles(): JsonResponse
+    public function roles(ListRolesAction $action): JsonResponse
     {
-        $roles = $this->users->listRoles()->map(fn ($r) => [
+        $this->authorize('viewAny', User::class);
+
+        $roles = $action->handle()->map(fn ($r) => [
             'id' => $r->id,
             'name' => $r->name,
             'permissions' => $r->permissions->pluck('name')->values()->all(),
@@ -107,9 +111,11 @@ class UserController extends Controller
         return response()->json(['roles' => $roles]);
     }
 
-    public function permissions(): JsonResponse
+    public function permissions(ListPermissionsAction $action): JsonResponse
     {
-        $permissions = $this->users->listPermissions()->map(fn ($p) => [
+        $this->authorize('viewAny', User::class);
+
+        $permissions = $action->handle()->map(fn ($p) => [
             'id' => $p->id,
             'name' => $p->name,
         ]);
