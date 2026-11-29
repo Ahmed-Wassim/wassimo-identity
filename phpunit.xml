@@ -19,6 +19,7 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="APP_KEY" value="base64:UWOoPN8a5wpJ0rtbeGYI09f10DqspA0Rx6b8rhQ2Hbo="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
@@ -32,5 +33,10 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="JWT_PRIVATE_KEY_PATH" value="tests/Fixtures/jwt/private.key"/>
+        <env name="JWT_PUBLIC_KEY_PATH" value="tests/Fixtures/jwt/public.key"/>
+        <env name="JWT_ISSUER" value="wassimo-identity"/>
+        <env name="JWT_AUDIENCE" value="wassimo-gateway"/>
+        <env name="JWT_KID" value="ed25519-1"/>
     </php>
 </phpunit>

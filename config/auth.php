@@ -16,7 +16,7 @@ return [
     */
 
     'defaults' => [
-        'guard' => env('AUTH_GUARD', 'api'),        // API is stateless; Sanctum is the default guard
+        'guard' => env('AUTH_GUARD', 'api'),        // API is stateless; the JWT guard is the default
         'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
     ],
 
@@ -39,16 +39,16 @@ return [
 
     'guards' => [
         'web' => [
-            'driver'   => 'session',
+            'driver' => 'session',
             'provider' => 'users',
         ],
 
-        // The api guard is used by every route in routes/api.php.
-        // Sanctum validates the Bearer token and resolves the User from
-        // personal_access_tokens. Spatie permission checks also target this
-        // guard (guard_name = 'api' in the seeder). ADR-013 v2.
+        // The api guard is used by every route in routes/api.php. The `jwt`
+        // driver (App\Providers\JwtServiceProvider) verifies the Ed25519
+        // access token and resolves the User by the `sub` claim. Keeping the
+        // guard name `api` preserves Spatie's guard_name = 'api' rows.
         'api' => [
-            'driver'   => 'sanctum',
+            'driver' => 'jwt',
             'provider' => 'users',
         ],
     ],

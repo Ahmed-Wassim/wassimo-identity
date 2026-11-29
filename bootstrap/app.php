@@ -1,41 +1,51 @@
 <?php
 
+use App\Support\ApiProblem;
+use App\Support\Jwt\JwtConfigurationException;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
-        health: '/health',          // liveness probe — never touches DB/Redis
-        // No 'api' prefix: the frozen contract (ADR-013 v2) addresses this
-        // service at /auth/*, /users/*, /ready — the gateway proxies keep-path,
-        // so a prefix here would 404 every gatewayed call.
-        apiPrefix: '',
+        health: '/health',
+        apiPrefix: 'v1',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->alias(['auth.jwt' => \App\Http\Middleware\AuthenticateJwt::class]);
+        if ($proxies = env('TRUSTED_PROXIES')) {
+            $middleware->trustProxies(at: $proxies, headers: Request::HEADER_X_FORWARDED_FOR);
+        }
 
-        // API-only service: never redirect a guest to a login page. The
-        // framework default calls route('login'), which does not exist here
-        // and turns a 401 into a 500 RouteNotFoundException for any caller
-        // that omits Accept: application/json. Null forces the JSON 401 below.
         $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // Always return JSON for API paths and requests that expect JSON.
-        // Always-JSON (not path-scoped): this service has no browser flows —
-        // Fortify views are disabled, auth is bearer-token only — so an HTML
-        // error page would only ever leak through the gateway as a mystery
-        // body. The gateway forwards Accept, but never rely on it arriving.
-        $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => true,
-        );
+        $exceptions->shouldRenderJsonWhen(fn (Request $request) => true);
 
-        // Render auth exceptions as JSON 401 instead of a redirect.
-        $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, Request $request) {
-            return response()->json(['error' => 'unauthenticated'], 401);
+        $exceptions->render(fn (ValidationException $e, Request $request) => ApiProblem::make(
+            422,
+            'The given data was invalid.',
+            'Unprocessable Content',
+            ['errors' => $e->errors()],
+        ));
+
+        $exceptions->render(fn (AuthenticationException $e, Request $request) => ApiProblem::make(401, 'Unauthenticated.'));
+
+        $exceptions->render(function (JwtConfigurationException $e, Request $request) {
+            report($e);
+
+            return ApiProblem::make(503, 'Authentication unavailable.');
+        });
+
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) {
+            $status = $e->getStatusCode();
+            $detail = $e->getMessage();
+
+            return ApiProblem::make($status, $detail !== '' ? $detail : 'An error occurred.', null, [], $e->getHeaders());
         });
     })->create();
