@@ -47,6 +47,7 @@ class RolePermissionSeeder extends Seeder
             'users.delete',
             'users.assign_roles',
             'users.assign_permissions',
+            'users.assign_admin',
         ],
     ];
 
@@ -105,6 +106,7 @@ class RolePermissionSeeder extends Seeder
             'users.delete',
             'users.assign_roles',
             'users.assign_permissions',
+            'users.assign_admin',
         ],
     ];
 
@@ -117,7 +119,7 @@ class RolePermissionSeeder extends Seeder
         foreach (self::PERMISSIONS as $permissions) {
             foreach ($permissions as $name) {
                 $created[$name] = Permission::firstOrCreate([
-                    'name'       => $name,
+                    'name' => $name,
                     'guard_name' => 'api',
                 ]);
             }
@@ -125,7 +127,7 @@ class RolePermissionSeeder extends Seeder
 
         foreach (self::ROLE_PERMISSIONS as $roleName => $permissionNames) {
             $role = Role::firstOrCreate([
-                'name'       => $roleName,
+                'name' => $roleName,
                 'guard_name' => 'api',
             ]);
 

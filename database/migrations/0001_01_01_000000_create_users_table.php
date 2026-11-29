@@ -13,7 +13,7 @@ return new class extends Migration
      *
      * Removed from the Laravel default:
      *   - name          → not an API concern; no display name needed here
-     *   - remember_token → session-based auth only; we use Sanctum bearer tokens
+     *   - remember_token → not used
      *   - sessions table  → SESSION_DRIVER=file (API is stateless)
      *   - password_reset_tokens → deferred to a later slice (ADR-017 Group B)
      */
