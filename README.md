@@ -39,7 +39,7 @@ Copy `.env.example` to `.env` and configure DB/Redis/JWT. JWT keys are base64url
 php artisan jwt:keys
 ```
 
-Set `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_KID`, `JWT_TTL_MINUTES`, `REFRESH_TOKEN_EXPIRATION`.
+Set `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_KID`, `JWT_TTL_MINUTES`, and `REFRESH_TOKEN_EXPIRATION`. Identity and gateway both allow 30 seconds of clock skew.
 
 ## API (v1)
 
