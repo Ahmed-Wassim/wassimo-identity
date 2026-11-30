@@ -17,12 +17,13 @@ use Throwable;
 
 final class JwtVerifier
 {
+    private const CLOCK_SKEW_SECONDS = 30;
+
     public function __construct(
         private readonly JwtKeyProvider $keys,
         private readonly ClockInterface $clock,
         private readonly string $issuer,
         private readonly string $audience,
-        private readonly int $leewaySeconds,
     ) {}
 
     public function verify(string $jwt): AccessTokenClaims
@@ -47,7 +48,7 @@ final class JwtVerifier
             new SignedWith(new Eddsa, $this->keys->verificationKey($kid)),
             new IssuedBy($this->issuer),
             new PermittedFor($this->audience),
-            new LooseValidAt($this->clock, new DateInterval('PT'.$this->leewaySeconds.'S')),
+            new LooseValidAt($this->clock, new DateInterval('PT'.self::CLOCK_SKEW_SECONDS.'S')),
             new RequireClaims(['sub', 'jti', 'iat', 'nbf', 'exp', 'sid']),
         ];
 
@@ -67,6 +68,7 @@ final class JwtVerifier
         $jti = $claims->get('jti');
         $sid = $claims->get('sid');
         $issuedAt = $claims->get('iat');
+        $notBefore = $claims->get('nbf');
         $expiresAt = $claims->get('exp');
         $device = $claims->get('device');
 
@@ -82,7 +84,7 @@ final class JwtVerifier
             throw new InvalidAccessToken;
         }
 
-        if (! $issuedAt instanceof \DateTimeImmutable || ! $expiresAt instanceof \DateTimeImmutable) {
+        if (! $issuedAt instanceof \DateTimeImmutable || ! $notBefore instanceof \DateTimeImmutable || ! $expiresAt instanceof \DateTimeImmutable) {
             throw new InvalidAccessToken;
         }
 

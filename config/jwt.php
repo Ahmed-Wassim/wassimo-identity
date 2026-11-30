@@ -14,5 +14,4 @@ return [
     'issuer' => env('JWT_ISSUER', 'wassimo-identity'),
     'audience' => env('JWT_AUDIENCE', 'wassimo-gateway'),
     'algorithm' => 'EdDSA',
-    'leeway_seconds' => (int) env('JWT_LEEWAY_SECONDS', 60),
 ];

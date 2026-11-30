@@ -34,7 +34,6 @@ class JwtServiceProvider extends ServiceProvider
             $app->make(UtcClock::class),
             (string) config('jwt.issuer'),
             (string) config('jwt.audience'),
-            (int) config('jwt.leeway_seconds'),
         ));
     }
 
