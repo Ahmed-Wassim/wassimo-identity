@@ -6,8 +6,8 @@ Authentication and authorization service for the Wassimo food-delivery platform.
 
 ## Responsibility
 
-- User accounts (`users`)
-- Access JWTs (Ed25519, short-lived)
+- User accounts (`users`, optional `restaurant_id` affiliation)
+- Access JWTs (Ed25519, short-lived; carries roles, permissions and `restaurant_id`)
 - Auth sessions and refresh tokens (`auth_sessions`, `refresh_tokens`, SHA-256 hashed, rotated, reuse detection)
 - Roles and permissions (Spatie)
 
@@ -75,6 +75,7 @@ GET    /v1/users/{id}
 DELETE /v1/users/{id}
 PUT    /v1/users/{id}/roles
 PUT    /v1/users/{id}/permissions
+PUT    /v1/users/{id}/restaurant
 ```
 
 ### Probes
