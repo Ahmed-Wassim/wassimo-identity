@@ -35,7 +35,7 @@ class UserService
     }
 
     /**
-     * @param  array{email: string, password: string, roles?: list<string>}  $data
+     * @param  array{email: string, password: string, roles?: list<string>, restaurant_id?: int|null}  $data
      */
     public function create(array $data): User
     {
@@ -43,6 +43,7 @@ class UserService
             $user = User::create([
                 'email' => $data['email'],
                 'password' => $data['password'],
+                'restaurant_id' => $data['restaurant_id'] ?? null,
             ]);
 
             $user->syncRoles($data['roles'] ?? ['customer']);
@@ -70,6 +71,16 @@ class UserService
         return DB::transaction(function () use ($id, $roles): User {
             $user = User::findOrFail($id);
             $user->syncRoles($roles);
+
+            return $user->fresh(['roles.permissions', 'permissions']);
+        });
+    }
+
+    public function syncRestaurant(int $id, ?int $restaurantId): User
+    {
+        return DB::transaction(function () use ($id, $restaurantId): User {
+            $user = User::findOrFail($id);
+            $user->forceFill(['restaurant_id' => $restaurantId])->save();
 
             return $user->fresh(['roles.permissions', 'permissions']);
         });

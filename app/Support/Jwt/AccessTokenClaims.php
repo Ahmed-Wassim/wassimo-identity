@@ -17,6 +17,7 @@ final readonly class AccessTokenClaims
         public ?string $deviceName,
         public array $roles,
         public array $permissions,
+        public ?int $restaurantId,
         public DateTimeImmutable $issuedAt,
         public DateTimeImmutable $expiresAt,
     ) {}

@@ -31,7 +31,7 @@ final class JwtIssuer
             $this->keys->verificationKeyForActiveKid(),
         );
 
-        $token = $configuration->builder()
+        $builder = $configuration->builder()
             ->withHeader('kid', $this->keys->activeKid())
             ->issuedBy($this->issuer)
             ->permittedFor($this->audience)
@@ -43,7 +43,16 @@ final class JwtIssuer
             ->withClaim('sid', $sessionId)
             ->withClaim('device', $deviceName)
             ->withClaim('roles', $user->getRoleNames()->values()->all())
-            ->withClaim('permissions', $user->getAllPermissions()->pluck('name')->values()->all())
+            ->withClaim('permissions', $user->getAllPermissions()->pluck('name')->values()->all());
+
+        // Restaurant operators are affiliated to exactly one restaurant. The
+        // claim is the gateway's source for X-Restaurant-Id (ADR-016 posture:
+        // authorization facts travel in the verified token, not the client).
+        if ($user->restaurant_id !== null) {
+            $builder = $builder->withClaim('restaurant_id', (int) $user->restaurant_id);
+        }
+
+        $token = $builder
             ->getToken($configuration->signer(), $configuration->signingKey())
             ->toString();
 

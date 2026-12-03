@@ -36,5 +36,6 @@ Route::middleware('auth:api')->group(function () {
         Route::delete('/{id}', [UserController::class, 'destroy']);
         Route::put('/{id}/roles', [UserController::class, 'syncRoles']);
         Route::put('/{id}/permissions', [UserController::class, 'syncPermissions']);
+        Route::put('/{id}/restaurant', [UserController::class, 'syncRestaurant']);
     });
 });

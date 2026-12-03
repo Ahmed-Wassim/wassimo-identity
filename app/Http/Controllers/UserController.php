@@ -9,10 +9,12 @@ use App\Actions\User\ListRolesAction;
 use App\Actions\User\ListUsersAction;
 use App\Actions\User\ShowUserAction;
 use App\Actions\User\SyncUserPermissionsAction;
+use App\Actions\User\SyncUserRestaurantAction;
 use App\Actions\User\SyncUserRolesAction;
 use App\Http\Requests\User\ListUsersRequest;
 use App\Http\Requests\User\StoreUserRequest;
 use App\Http\Requests\User\SyncPermissionsRequest;
+use App\Http\Requests\User\SyncRestaurantRequest;
 use App\Http\Requests\User\SyncRolesRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
@@ -86,6 +88,16 @@ class UserController extends Controller
         }
 
         return response()->json(['user' => UserResource::make($action->handle($id, $roles))]);
+    }
+
+    public function syncRestaurant(SyncRestaurantRequest $request, int $id, ShowUserAction $show, SyncUserRestaurantAction $action): JsonResponse
+    {
+        $user = $show->handle($id);
+        $this->authorize('assignRestaurant', $user);
+
+        return response()->json(['user' => UserResource::make(
+            $action->handle($id, $request->validated('restaurant_id')),
+        )]);
     }
 
     public function syncPermissions(SyncPermissionsRequest $request, int $id, ShowUserAction $show, SyncUserPermissionsAction $action): JsonResponse

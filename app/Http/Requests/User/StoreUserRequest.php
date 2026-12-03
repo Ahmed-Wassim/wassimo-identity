@@ -19,6 +19,7 @@ class StoreUserRequest extends FormRequest
             'password' => ['required', 'string', 'min:8', 'max:72'],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['string', 'exists:roles,name'],
+            'restaurant_id' => ['nullable', 'integer', 'min:1'],
         ];
     }
 }

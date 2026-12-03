@@ -43,6 +43,15 @@ class UserPolicy
         return ! $target->hasRole('admin') || $actor->hasRole('admin');
     }
 
+    public function assignRestaurant(User $actor, User $target): bool
+    {
+        if (! $actor->hasPermissionTo('users.assign_restaurant')) {
+            return false;
+        }
+
+        return ! $target->hasRole('admin') || $actor->hasRole('admin');
+    }
+
     public function assignPermissions(User $actor, User $target): bool
     {
         if (! $actor->hasPermissionTo('users.assign_permissions')) {

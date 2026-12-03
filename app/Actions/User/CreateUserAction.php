@@ -12,7 +12,7 @@ class CreateUserAction
 {
     public function __construct(private UserService $users) {}
 
-    /** @param array{email: string, password: string, roles?: list<string>} $data */
+    /** @param array{email: string, password: string, roles?: list<string>, restaurant_id?: int|null} $data */
     public function handle(array $data): User|JsonResponse
     {
         if (User::where('email', $data['email'])->exists()) {

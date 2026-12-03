@@ -50,10 +50,50 @@ class UserAuthorizationTest extends TestCase
             'email' => 'created@example.com',
             'password' => 'password123',
             'roles' => ['restaurant'],
+            'restaurant_id' => 7,
         ], $this->authHeader($admin));
 
         $response->assertCreated()
-            ->assertJsonPath('user.roles.0', 'restaurant');
+            ->assertJsonPath('user.roles.0', 'restaurant')
+            ->assertJsonPath('user.restaurant_id', 7);
+    }
+
+    public function test_only_an_admin_can_assign_a_restaurant_affiliation(): void
+    {
+        $customer = $this->userWithRole('customer');
+        $target = $this->userWithRole('restaurant');
+        $admin = $this->userWithRole('admin');
+
+        $this->putJson('/v1/users/'.$target->id.'/restaurant', [
+            'restaurant_id' => 3,
+        ], $this->authHeader($customer))->assertForbidden();
+
+        $this->putJson('/v1/users/'.$target->id.'/restaurant', [
+            'restaurant_id' => 3,
+        ], $this->authHeader($admin))->assertOk()
+            ->assertJsonPath('user.restaurant_id', 3);
+    }
+
+    public function test_the_access_token_carries_the_restaurant_claim(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $response = $this->postJson('/v1/users', [
+            'email' => 'operator@example.com',
+            'password' => 'password123',
+            'roles' => ['restaurant'],
+            'restaurant_id' => 12,
+        ], $this->authHeader($admin))->assertCreated();
+
+        $token = $this->postJson('/v1/auth/login', [
+            'email' => 'operator@example.com',
+            'password' => 'password123',
+        ])->assertOk()->json('access_token');
+
+        $payload = json_decode(base64_decode(strtr(explode('.', $token)[1], '-_', '+/')), true);
+
+        $this->assertSame(12, $payload['restaurant_id']);
+        $this->assertSame($response->json('user.id'), (int) $payload['sub']);
     }
 
     public function test_an_admin_cannot_delete_their_own_account(): void

@@ -71,6 +71,7 @@ final class JwtVerifier
         $notBefore = $claims->get('nbf');
         $expiresAt = $claims->get('exp');
         $device = $claims->get('device');
+        $restaurantId = $claims->get('restaurant_id');
 
         if (! is_string($subject) || ! ctype_digit($subject) || (int) $subject < 1) {
             throw new InvalidAccessToken;
@@ -88,6 +89,10 @@ final class JwtVerifier
             throw new InvalidAccessToken;
         }
 
+        if ($restaurantId !== null && (! is_int($restaurantId) || $restaurantId < 1)) {
+            throw new InvalidAccessToken;
+        }
+
         return new AccessTokenClaims(
             userId: (int) $subject,
             jti: $jti,
@@ -95,6 +100,7 @@ final class JwtVerifier
             deviceName: is_string($device) && $device !== '' ? $device : null,
             roles: $this->stringList($claims->get('roles')),
             permissions: $this->stringList($claims->get('permissions')),
+            restaurantId: $restaurantId,
             issuedAt: $issuedAt,
             expiresAt: $expiresAt,
         );

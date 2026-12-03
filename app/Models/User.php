@@ -18,6 +18,7 @@ class User extends Authenticatable
     protected $fillable = [
         'email',
         'password',
+        'restaurant_id',
     ];
 
     /** @var list<string> */
@@ -31,6 +32,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'restaurant_id' => 'integer',
         ];
     }
 

@@ -47,6 +47,7 @@ class RolePermissionSeeder extends Seeder
             'users.delete',
             'users.assign_roles',
             'users.assign_permissions',
+            'users.assign_restaurant',
             'users.assign_admin',
         ],
     ];
@@ -106,6 +107,7 @@ class RolePermissionSeeder extends Seeder
             'users.delete',
             'users.assign_roles',
             'users.assign_permissions',
+            'users.assign_restaurant',
             'users.assign_admin',
         ],
     ];
