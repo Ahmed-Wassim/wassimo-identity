@@ -44,9 +44,6 @@ final class JwtIssuer
             ->withClaim('roles', $user->getRoleNames()->values()->all())
             ->withClaim('permissions', $user->getAllPermissions()->pluck('name')->values()->all());
 
-        // Restaurant operators are affiliated to exactly one restaurant. The
-        // claim is the gateway's source for X-Restaurant-Id (ADR-016 posture:
-        // authorization facts travel in the verified token, not the client).
         if ($user->restaurant_id !== null) {
             $builder = $builder->withClaim('restaurant_id', (int) $user->restaurant_id);
         }
