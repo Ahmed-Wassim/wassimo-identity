@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Http\Resources\UserResource;
 use App\Models\AuthSession;
 use App\Models\RefreshToken;
 use App\Models\User;
@@ -108,7 +107,7 @@ class AuthService
             $access = $this->jwt->issue($user, (string) $session->id);
 
             return $this->tokenPayload($access, $refresh, $session) + [
-                'user' => UserResource::make($user),
+                'user' => $user,
             ];
         });
 

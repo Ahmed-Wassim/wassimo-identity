@@ -14,6 +14,7 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RefreshRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\AuthSessionResource;
+use App\Http\Resources\AuthTokenResource;
 use App\Http\Resources\UserResource;
 use App\Services\AuthService;
 use App\Support\Jwt\AccessTokenClaims;
@@ -47,16 +48,14 @@ class AuthController extends Controller
             return $result;
         }
 
-        $result['user'] = UserResource::make($result['user']);
-
-        return response()->json($result);
+        return AuthTokenResource::make($result)->response();
     }
 
     public function refresh(RefreshRequest $request, RefreshSessionAction $action): JsonResponse
     {
-        return response()->json($action->handle(
+        return AuthTokenResource::make($action->handle(
             $request->validated('refresh_token'),
-        ));
+        ))->response();
     }
 
     public function me(Request $request): JsonResponse

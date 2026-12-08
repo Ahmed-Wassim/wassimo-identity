@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Http\Resources\AuthTokenResource;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -65,8 +66,10 @@ class AuthenticationTest extends TestCase
                 'access_token_expires_at',
                 'refresh_token_expires_at',
                 'session_id',
-                'user',
+                'user' => ['id', 'email', 'roles', 'permissions'],
             ]);
+
+        $response->assertJsonPath('user.id', $user->id);
 
         $claims = $this->decodePayload($response->json('access_token'));
 
@@ -97,6 +100,28 @@ class AuthenticationTest extends TestCase
         $this->assertSame($wrongPassword->json(), $unknownEmail->json());
     }
 
+    public function test_auth_token_resource_returns_a_flat_payload_with_a_formatted_user(): void
+    {
+        $user = $this->customer();
+
+        $response = AuthTokenResource::make([
+            'access_token' => 'signed-access-token',
+            'refresh_token' => 'opaque-refresh-token',
+            'token_type' => 'Bearer',
+            'access_token_expires_at' => '2026-12-08T19:45:00+00:00',
+            'refresh_token_expires_at' => '2027-01-07T19:30:00+00:00',
+            'session_id' => 42,
+            'user' => $user,
+        ])->response()->getData(true);
+
+        $this->assertSame('signed-access-token', $response['access_token']);
+        $this->assertSame('opaque-refresh-token', $response['refresh_token']);
+        $this->assertSame(42, $response['session_id']);
+        $this->assertSame($user->id, $response['user']['id']);
+        $this->assertSame($user->email, $response['user']['email']);
+        $this->assertArrayNotHasKey('data', $response);
+    }
+
     public function test_me_requires_a_valid_bearer_token(): void
     {
         $this->getJson('/v1/auth/me')->assertUnauthorized();
@@ -123,7 +148,16 @@ class AuthenticationTest extends TestCase
             'refresh_token' => $tokens['refresh_token'],
         ]);
 
-        $response->assertOk();
+        $response->assertOk()
+            ->assertJsonStructure([
+                'access_token',
+                'refresh_token',
+                'token_type',
+                'access_token_expires_at',
+                'refresh_token_expires_at',
+                'session_id',
+                'user' => ['id', 'email', 'roles', 'permissions'],
+            ]);
 
         $this->assertNotSame($tokens['refresh_token'], $response->json('refresh_token'));
         $this->assertSame($tokens['session_id'], $response->json('session_id'));
