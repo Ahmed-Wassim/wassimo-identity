@@ -63,11 +63,7 @@ class AuthService
      */
     public function refresh(string $presentedToken): array
     {
-        if ($presentedToken === '') {
-            abort(401, 'invalid refresh token');
-        }
-
-        $payload = DB::transaction(function () use ($presentedToken): ?array {
+        return DB::transaction(function () use ($presentedToken): ?array {
             $token = RefreshToken::query()
                 ->where('token_hash', hash('sha256', $presentedToken))
                 ->lockForUpdate()
@@ -109,13 +105,7 @@ class AuthService
             return $this->tokenPayload($access, $refresh, $session) + [
                 'user' => $user,
             ];
-        });
-
-        if ($payload === null) {
-            abort(401, 'invalid refresh token');
-        }
-
-        return $payload;
+        }) ?? abort(401, 'invalid refresh token');
     }
 
     public function logout(User $user, ?string $sessionId): void
