@@ -70,7 +70,6 @@ final class JwtVerifier
         $issuedAt = $claims->get('iat');
         $notBefore = $claims->get('nbf');
         $expiresAt = $claims->get('exp');
-        $device = $claims->get('device');
         $restaurantId = $claims->get('restaurant_id');
 
         if (! is_string($subject) || ! ctype_digit($subject) || (int) $subject < 1) {
@@ -97,7 +96,6 @@ final class JwtVerifier
             userId: (int) $subject,
             jti: $jti,
             sessionId: $sid,
-            deviceName: is_string($device) && $device !== '' ? $device : null,
             roles: $this->stringList($claims->get('roles')),
             permissions: $this->stringList($claims->get('permissions')),
             restaurantId: $restaurantId,

@@ -14,7 +14,6 @@ final readonly class AccessTokenClaims
         public int $userId,
         public string $jti,
         public string $sessionId,
-        public ?string $deviceName,
         public array $roles,
         public array $permissions,
         public ?int $restaurantId,

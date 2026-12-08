@@ -19,7 +19,7 @@ final class JwtIssuer
         private readonly int $ttlMinutes,
     ) {}
 
-    public function issue(User $user, string $sessionId, ?string $deviceName): IssuedAccessToken
+    public function issue(User $user, string $sessionId): IssuedAccessToken
     {
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $expiresAt = $now->add(new DateInterval('PT'.$this->ttlMinutes.'M'));
@@ -41,7 +41,6 @@ final class JwtIssuer
             ->canOnlyBeUsedAfter($now)
             ->expiresAt($expiresAt)
             ->withClaim('sid', $sessionId)
-            ->withClaim('device', $deviceName)
             ->withClaim('roles', $user->getRoleNames()->values()->all())
             ->withClaim('permissions', $user->getAllPermissions()->pluck('name')->values()->all());
 

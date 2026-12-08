@@ -55,7 +55,6 @@ class AuthenticationTest extends TestCase
         $response = $this->postJson('/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password',
-            'device_name' => 'phone',
         ]);
 
         $response->assertOk()
@@ -75,7 +74,7 @@ class AuthenticationTest extends TestCase
         $this->assertSame('wassimo-gateway', $claims['aud']);
         $this->assertSame((string) $user->id, $claims['sub']);
         $this->assertSame($response->json('session_id'), (int) $claims['sid']);
-        $this->assertSame('phone', $claims['device']);
+        $this->assertArrayNotHasKey('device', $claims);
         $this->assertContains('customer', $claims['roles']);
         $this->assertArrayHasKey('nbf', $claims);
         $this->assertArrayHasKey('jti', $claims);
@@ -158,8 +157,8 @@ class AuthenticationTest extends TestCase
     public function test_logout_revokes_only_the_calling_session(): void
     {
         $user = $this->customer();
-        $first = $this->login($user, 'laptop');
-        $second = $this->login($user, 'phone');
+        $first = $this->login($user);
+        $second = $this->login($user);
 
         $this->postJson('/v1/auth/logout', [], [
             'Authorization' => 'Bearer '.$first['access_token'],
@@ -177,8 +176,8 @@ class AuthenticationTest extends TestCase
     public function test_token_list_marks_the_calling_session_as_current(): void
     {
         $user = $this->customer();
-        $first = $this->login($user, 'laptop');
-        $second = $this->login($user, 'phone');
+        $first = $this->login($user);
+        $second = $this->login($user);
 
         $response = $this->getJson('/v1/auth/tokens', [
             'Authorization' => 'Bearer '.$second['access_token'],
@@ -190,7 +189,7 @@ class AuthenticationTest extends TestCase
 
         $this->assertNotNull($current);
         $this->assertSame($second['session_id'], $current['id']);
-        $this->assertSame('phone', $current['name']);
+        $this->assertArrayNotHasKey('name', $current);
         $this->assertCount(2, $response->json('tokens'));
         $this->assertNotSame($first['session_id'], $current['id']);
     }
@@ -206,11 +205,11 @@ class AuthenticationTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_password_change_revokes_other_devices_but_keeps_the_caller(): void
+    public function test_password_change_revokes_other_sessions_but_keeps_the_caller(): void
     {
         $user = $this->customer();
-        $current = $this->login($user, 'laptop');
-        $other = $this->login($user, 'phone');
+        $current = $this->login($user);
+        $other = $this->login($user);
 
         $this->postJson('/v1/auth/password/change', [
             'current_password' => 'password',
@@ -265,12 +264,11 @@ class AuthenticationTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function login(User $user, string $device = 'api'): array
+    private function login(User $user): array
     {
         return $this->postJson('/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password',
-            'device_name' => $device,
         ])->assertOk()->json();
     }
 

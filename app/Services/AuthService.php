@@ -45,22 +45,15 @@ class AuthService
     /**
      * @return array<string, mixed>
      */
-    public function issueTokenPair(
-        User $user,
-        ?string $deviceName = null,
-        ?string $ipAddress = null,
-        ?string $userAgent = null,
-    ): array {
-        return DB::transaction(function () use ($user, $deviceName, $ipAddress, $userAgent): array {
+    public function issueTokenPair(User $user): array
+    {
+        return DB::transaction(function () use ($user): array {
             $session = $user->authSessions()->create([
-                'device_name' => $this->normalizeDeviceName($deviceName),
-                'ip_address' => $ipAddress,
-                'user_agent' => $this->truncate($userAgent, 255),
                 'last_used_at' => now(),
             ]);
 
             $refresh = $this->createRefreshToken($session);
-            $access = $this->jwt->issue($user, (string) $session->id, $session->device_name);
+            $access = $this->jwt->issue($user, (string) $session->id);
 
             return $this->tokenPayload($access, $refresh, $session);
         });
@@ -69,13 +62,13 @@ class AuthService
     /**
      * @return array<string, mixed>
      */
-    public function refresh(string $presentedToken, ?string $ipAddress = null, ?string $userAgent = null): array
+    public function refresh(string $presentedToken): array
     {
         if ($presentedToken === '') {
             abort(401, 'invalid refresh token');
         }
 
-        $payload = DB::transaction(function () use ($presentedToken, $ipAddress, $userAgent): ?array {
+        $payload = DB::transaction(function () use ($presentedToken): ?array {
             $token = RefreshToken::query()
                 ->where('token_hash', hash('sha256', $presentedToken))
                 ->lockForUpdate()
@@ -110,13 +103,9 @@ class AuthService
             $refresh = $this->createRefreshToken($session);
             $token->forceFill(['replaced_by_id' => $refresh['model']->id])->save();
 
-            $session->forceFill([
-                'last_used_at' => now(),
-                'ip_address' => $ipAddress,
-                'user_agent' => $this->truncate($userAgent, 255),
-            ])->save();
+            $session->forceFill(['last_used_at' => now()])->save();
 
-            $access = $this->jwt->issue($user, (string) $session->id, $session->device_name);
+            $access = $this->jwt->issue($user, (string) $session->id);
 
             return $this->tokenPayload($access, $refresh, $session) + [
                 'user' => UserResource::make($user),
@@ -230,21 +219,5 @@ class AuthService
             'refresh_token_expires_at' => $refresh['expires_at']->toIso8601String(),
             'session_id' => $session->id,
         ];
-    }
-
-    private function normalizeDeviceName(?string $deviceName): string
-    {
-        $deviceName = trim((string) $deviceName);
-
-        return $deviceName === '' ? 'api' : mb_substr($deviceName, 0, 64);
-    }
-
-    private function truncate(?string $value, int $length): ?string
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        return mb_substr($value, 0, $length);
     }
 }

@@ -41,9 +41,6 @@ class AuthController extends Controller
         $result = $action->handle(
             $data['email'],
             $data['password'],
-            $data['device_name'] ?? 'api',
-            $request->ip(),
-            $request->userAgent(),
         );
 
         if ($result instanceof JsonResponse) {
@@ -59,8 +56,6 @@ class AuthController extends Controller
     {
         return response()->json($action->handle(
             $request->validated('refresh_token'),
-            $request->ip(),
-            $request->userAgent(),
         ));
     }
 

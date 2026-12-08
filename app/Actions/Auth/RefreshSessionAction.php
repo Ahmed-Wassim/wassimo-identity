@@ -9,8 +9,8 @@ class RefreshSessionAction
     public function __construct(private AuthService $auth) {}
 
     /** @return array<string, mixed> */
-    public function handle(string $refreshToken, ?string $ip, ?string $userAgent): array
+    public function handle(string $refreshToken): array
     {
-        return $this->auth->refresh($refreshToken, $ip, $userAgent);
+        return $this->auth->refresh($refreshToken);
     }
 }

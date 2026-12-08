@@ -11,9 +11,6 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $user_id
- * @property string|null $device_name
- * @property string|null $ip_address
- * @property string|null $user_agent
  * @property Carbon|null $last_used_at
  * @property Carbon|null $refresh_expires_at
  * @property Carbon|null $revoked_at
@@ -26,9 +23,6 @@ class AuthSession extends Model
 {
     /** @var list<string> */
     protected $fillable = [
-        'device_name',
-        'ip_address',
-        'user_agent',
         'last_used_at',
         'refresh_expires_at',
         'revoked_at',

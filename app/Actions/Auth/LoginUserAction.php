@@ -11,7 +11,7 @@ class LoginUserAction
     public function __construct(private AuthService $auth) {}
 
     /** @return array<string, mixed>|JsonResponse */
-    public function handle(string $email, string $password, ?string $deviceName, ?string $ip, ?string $userAgent): array|JsonResponse
+    public function handle(string $email, string $password): array|JsonResponse
     {
         $user = $this->auth->attemptLogin($email, $password);
 
@@ -19,7 +19,7 @@ class LoginUserAction
             return ApiProblem::make(401, 'invalid credentials');
         }
 
-        return $this->auth->issueTokenPair($user, $deviceName, $ip, $userAgent) + [
+        return $this->auth->issueTokenPair($user) + [
             'user' => $user,
         ];
     }
