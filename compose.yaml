@@ -1,30 +1,14 @@
 services:
-
-  # ── identity: Laravel API ────────────────────────────────────────────────
   identity:
     build:
       context: .
       dockerfile: Dockerfile.dev
     ports:
-      - "9075:8000"     # dev: curl localhost:9075/...
+      - "9075:8000"
     volumes:
-      - .:/app # live-reload: edit source, refresh
-    # .env is NOT in the image (.dockerignore) and NOT overlaid by the volume
-    # as config: env_file loads host .env into process env; `environment:`
-    # below overrides hostnames with Docker DNS names. The serve worker gets
-    # the full process env via --no-reload (see Dockerfile.dev).
+      - .:/app
     env_file:
       - .env
-    environment:
-      # Container-local overrides — credentials come from .env via ${...};
-      # hostnames are Docker DNS names, meaningless outside the network.
-      - DB_HOST=mysql
-      - DB_PORT=3306
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
-      # Dev exposes 9075 directly; on the shared Docker network only the
-      # gateway calls identity, so trusting its X-Forwarded-For is safe.
-      - TRUSTED_PROXIES=*
     depends_on:
       mysql:
         condition: service_healthy
@@ -33,21 +17,14 @@ services:
     networks:
       - wassimo-network
 
-  # ── identity-prod: production image parity check ────────────────────────
   identity-prod:
     build:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "9076:8000"     # prod parity: diff responses against dev
+      - "9076:8000"
     env_file:
       - .env
-    environment:
-      - DB_HOST=mysql
-      - DB_PORT=3306
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
-      - TRUSTED_PROXIES=*
     depends_on:
       mysql:
         condition: service_healthy
@@ -56,7 +33,6 @@ services:
     networks:
       - wassimo-network
 
-  # ── identity-worker: queue worker for mail jobs ──────────────────────────
   identity-worker:
     build:
       context: .
@@ -66,11 +42,6 @@ services:
       - .:/app
     env_file:
       - .env
-    environment:
-      - DB_HOST=mysql
-      - DB_PORT=3306
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
     depends_on:
       mysql:
         condition: service_healthy
@@ -79,10 +50,6 @@ services:
     networks:
       - wassimo-network
 
-  # ── identity-scheduler: runs the Laravel scheduler (prune-expired, etc.) ──
-  # schedule:run executes whatever is DUE each minute; without this process
-  # the Schedule in routes/console.php never fires in Docker. A sleep loop,
-  # not cron: one less daemon to install, second-granularity irrelevant here.
   identity-scheduler:
     build:
       context: .
@@ -92,11 +59,6 @@ services:
       - .:/app
     env_file:
       - .env
-    environment:
-      - DB_HOST=mysql
-      - DB_PORT=3306
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
     depends_on:
       mysql:
         condition: service_healthy
@@ -105,7 +67,6 @@ services:
     networks:
       - wassimo-network
 
-  # ── mysql: identity_db ───────────────────────────────────────────────────
   mysql:
     image: mysql:8.4
     environment:
@@ -126,8 +87,6 @@ services:
     networks:
       - wassimo-network
 
-  # ── redis: shared cache + queues (ADR-015) ───────────────────────────────
-  # Port 6380 on the host avoids conflicts with any local Redis on 6379.
   redis:
     image: redis:7-alpine
     ports:
