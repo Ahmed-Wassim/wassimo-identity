@@ -93,12 +93,12 @@ class AuthService
                 return null;
             }
 
-            $token->forceFill(['used_at' => now()])->save();
+            $token->update(['used_at' => now()]);
 
             $refresh = $this->createRefreshToken($session);
-            $token->forceFill(['replaced_by_id' => $refresh['model']->id])->save();
+            $token->update(['replaced_by_id' => $refresh['model']->id]);
 
-            $session->forceFill(['last_used_at' => now()])->save();
+            $session->update(['last_used_at' => now()]);
 
             $access = $this->jwt->issue($user, (string) $session->id);
 
@@ -185,7 +185,7 @@ class AuthService
             'expires_at' => $expiresAt,
         ]);
 
-        $session->forceFill(['refresh_expires_at' => $expiresAt])->save();
+        $session->update(['refresh_expires_at' => $expiresAt]);
 
         return [
             'plain' => $plain,

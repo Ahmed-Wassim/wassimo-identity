@@ -80,7 +80,7 @@ class UserService
     {
         return DB::transaction(function () use ($id, $restaurantId): User {
             $user = User::findOrFail($id);
-            $user->forceFill(['restaurant_id' => $restaurantId])->save();
+            $user->update(['restaurant_id' => $restaurantId]);
 
             return $user->fresh(['roles.permissions', 'permissions']);
         });

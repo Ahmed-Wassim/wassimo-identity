@@ -58,7 +58,7 @@ class AuthSession extends Model
     public function revoke(): void
     {
         if (! $this->isRevoked()) {
-            $this->forceFill(['revoked_at' => now()])->save();
+            $this->update(['revoked_at' => now()]);
         }
     }
 }
