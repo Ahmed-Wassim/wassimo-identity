@@ -81,6 +81,23 @@ class AuthenticationTest extends TestCase
         $this->assertArrayHasKey('jti', $claims);
     }
 
+    public function test_login_returns_the_same_error_for_unknown_email_and_wrong_password(): void
+    {
+        $user = $this->customer();
+
+        $wrongPassword = $this->postJson('/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'wrong-password',
+        ])->assertUnauthorized();
+
+        $unknownEmail = $this->postJson('/v1/auth/login', [
+            'email' => 'unknown@example.com',
+            'password' => 'password',
+        ])->assertUnauthorized();
+
+        $this->assertSame($wrongPassword->json(), $unknownEmail->json());
+    }
+
     public function test_me_requires_a_valid_bearer_token(): void
     {
         $this->getJson('/v1/auth/me')->assertUnauthorized();

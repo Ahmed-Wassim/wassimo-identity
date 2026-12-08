@@ -16,14 +16,7 @@ use Illuminate\Support\Str;
 
 class AuthService
 {
-    private static ?string $dummyHash = null;
-
     public function __construct(private JwtIssuer $jwt) {}
-
-    private static function dummyHash(): string
-    {
-        return self::$dummyHash ??= Hash::make(Str::random(32));
-    }
 
     /**
      * @param  array{email: string, password: string}  $data
@@ -42,11 +35,7 @@ class AuthService
     {
         $user = User::where('email', $email)->first();
 
-        $passwordOk = $user
-            ? Hash::check($password, $user->password)
-            : Hash::check($password, self::dummyHash());
-
-        if (! $user || ! $passwordOk) {
+        if ($user === null || ! Hash::check($password, $user->password)) {
             return null;
         }
 
