@@ -28,7 +28,7 @@ final class JwtIssuer
         $configuration = Configuration::forAsymmetricSigner(
             new Eddsa,
             $this->keys->signingKey(),
-            $this->keys->verificationKeyForActiveKid(),
+            $this->keys->verificationKey($this->keys->activeKid()),
         );
 
         $builder = $configuration->builder()

@@ -11,12 +11,6 @@ final class JwtKeyProvider
 
     private const PUBLIC_KEY_BYTES = 32;
 
-    /** @var array<string, Key> */
-    private array $signingKeys = [];
-
-    /** @var array<string, Key> */
-    private array $verificationKeys = [];
-
     /**
      * @param  array<string, array{private?: string, public?: string}>  $keys
      */
@@ -37,26 +31,16 @@ final class JwtKeyProvider
 
     public function signingKey(): Key
     {
-        return $this->signingKeyFor($this->activeKid);
-    }
-
-    public function signingKeyFor(string $kid): Key
-    {
-        return $this->signingKeys[$kid] ??= InMemory::plainText(
-            $this->decode($kid, 'private', self::SECRET_KEY_BYTES),
+        return InMemory::plainText(
+            $this->decode($this->activeKid, 'private', self::SECRET_KEY_BYTES),
         );
     }
 
     public function verificationKey(string $kid): Key
     {
-        return $this->verificationKeys[$kid] ??= InMemory::plainText(
+        return InMemory::plainText(
             $this->decode($kid, 'public', self::PUBLIC_KEY_BYTES),
         );
-    }
-
-    public function verificationKeyForActiveKid(): Key
-    {
-        return $this->verificationKey($this->activeKid);
     }
 
     private function decode(string $kid, string $type, int $expectedBytes): string
