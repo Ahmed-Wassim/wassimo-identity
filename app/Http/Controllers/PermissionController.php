@@ -6,6 +6,7 @@ use App\Http\Requests\RolePermission\StorePermissionRequest;
 use App\Http\Requests\RolePermission\UpdatePermissionRequest;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Spatie\Permission\Contracts\Permission as PermissionContract;
 use Spatie\Permission\Models\Permission;
 
 class PermissionController extends Controller
@@ -17,7 +18,7 @@ class PermissionController extends Controller
         $permissions = Permission::where('guard_name', 'api')
             ->orderBy('name')
             ->get()
-            ->map(fn (Permission $permission) => $this->permissionData($permission));
+            ->map(fn (PermissionContract $permission) => $this->permissionData($permission));
 
         return response()->json(['permissions' => $permissions]);
     }
@@ -64,7 +65,7 @@ class PermissionController extends Controller
     }
 
     /** @return array{id: int, name: string} */
-    private function permissionData(Permission $permission): array
+    private function permissionData(PermissionContract $permission): array
     {
         return [
             'id' => $permission->id,
