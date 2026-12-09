@@ -6,6 +6,15 @@ use App\Models\User;
 
 class UserPolicy
 {
+    public function update(User $actor, User $target): bool
+    {
+        if (! $actor->hasPermissionTo('users.update')) {
+            return false;
+        }
+
+        return ! $target->hasRole('admin') || $actor->hasRole('admin');
+    }
+
     public function viewAny(User $actor): bool
     {
         return $actor->hasPermissionTo('users.list');
@@ -64,5 +73,15 @@ class UserPolicy
     public function assignAdminRole(User $actor): bool
     {
         return $actor->hasRole('admin') && $actor->hasPermissionTo('users.assign_admin');
+    }
+
+    public function manageRoles(User $actor): bool
+    {
+        return $actor->hasPermissionTo('roles.manage');
+    }
+
+    public function managePermissions(User $actor): bool
+    {
+        return $actor->hasPermissionTo('permissions.manage');
     }
 }

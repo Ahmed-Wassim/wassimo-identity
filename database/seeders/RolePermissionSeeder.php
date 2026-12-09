@@ -44,11 +44,18 @@ class RolePermissionSeeder extends Seeder
             'users.read',
             'users.list',
             'users.create',
+            'users.update',
             'users.delete',
             'users.assign_roles',
             'users.assign_permissions',
             'users.assign_restaurant',
             'users.assign_admin',
+        ],
+        'roles' => [
+            'roles.manage',
+        ],
+        'permissions' => [
+            'permissions.manage',
         ],
     ];
 
@@ -104,11 +111,14 @@ class RolePermissionSeeder extends Seeder
             'users.read',
             'users.list',
             'users.create',
+            'users.update',
             'users.delete',
             'users.assign_roles',
             'users.assign_permissions',
             'users.assign_restaurant',
             'users.assign_admin',
+            'roles.manage',
+            'permissions.manage',
         ],
     ];
 

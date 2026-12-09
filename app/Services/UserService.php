@@ -64,6 +64,28 @@ class UserService
     }
 
     /**
+     * @param  array{email?: string, password?: string, restaurant_id?: int|null}  $data
+     */
+    public function update(int $id, array $data): User
+    {
+        return DB::transaction(function () use ($id, $data): User {
+            $user = User::findOrFail($id);
+
+            $updates = array_intersect_key($data, array_flip([
+                'email',
+                'password',
+                'restaurant_id',
+            ]));
+
+            if ($updates !== []) {
+                $user->update($updates);
+            }
+
+            return $user->fresh(['roles.permissions', 'permissions']);
+        });
+    }
+
+    /**
      * @param  list<string>  $roles
      */
     public function syncRoles(int $id, array $roles): User

@@ -4,18 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Actions\User\CreateUserAction;
 use App\Actions\User\DeleteUserAction;
-use App\Actions\User\ListPermissionsAction;
-use App\Actions\User\ListRolesAction;
 use App\Actions\User\ListUsersAction;
 use App\Actions\User\ShowUserAction;
 use App\Actions\User\SyncUserPermissionsAction;
 use App\Actions\User\SyncUserRestaurantAction;
 use App\Actions\User\SyncUserRolesAction;
+use App\Actions\User\UpdateUserAction;
 use App\Http\Requests\User\ListUsersRequest;
 use App\Http\Requests\User\StoreUserRequest;
 use App\Http\Requests\User\SyncPermissionsRequest;
 use App\Http\Requests\User\SyncRestaurantRequest;
 use App\Http\Requests\User\SyncRolesRequest;
+use App\Http\Requests\User\UpdateUserRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -67,6 +67,16 @@ class UserController extends Controller
         return response()->json(['user' => UserResource::make($result)], 201);
     }
 
+    public function update(UpdateUserRequest $request, int $id, ShowUserAction $show, UpdateUserAction $action): JsonResponse
+    {
+        $user = $show->handle($id);
+        $this->authorize('update', $user);
+
+        return response()->json(['user' => UserResource::make(
+            $action->handle($id, $request->validated()),
+        )]);
+    }
+
     public function destroy(int $id, ShowUserAction $show, DeleteUserAction $action): JsonResponse
     {
         $user = $show->handle($id);
@@ -108,30 +118,5 @@ class UserController extends Controller
         return response()->json(['user' => UserResource::make(
             $action->handle($id, $request->validated('permissions')),
         )]);
-    }
-
-    public function roles(ListRolesAction $action): JsonResponse
-    {
-        $this->authorize('viewAny', User::class);
-
-        $roles = $action->handle()->map(fn ($r) => [
-            'id' => $r->id,
-            'name' => $r->name,
-            'permissions' => $r->permissions->pluck('name')->values()->all(),
-        ]);
-
-        return response()->json(['roles' => $roles]);
-    }
-
-    public function permissions(ListPermissionsAction $action): JsonResponse
-    {
-        $this->authorize('viewAny', User::class);
-
-        $permissions = $action->handle()->map(fn ($p) => [
-            'id' => $p->id,
-            'name' => $p->name,
-        ]);
-
-        return response()->json(['permissions' => $permissions]);
     }
 }
